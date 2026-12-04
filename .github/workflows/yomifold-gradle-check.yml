@@ -1,5 +1,7 @@
 name: Verify Yomifold beta 3
-on: workflow_dispatch
+on:
+  push:
+    branches: [codex/yomifold-beta3-gradle-check]
 permissions:
   contents: read
 jobs:
