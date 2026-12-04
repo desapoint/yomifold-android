@@ -19,6 +19,10 @@ class AppUpdateChecker(
         //     return GetApplicationRelease.Result.OsTooOld
         // }
 
+        // Only the independently signed Yomifold release package is distributed.
+        if (isFossBuildType || isNightlyBuildType || BuildConfig.BUILD_TYPE != "release") {
+            return GetApplicationRelease.Result.NoNewUpdate
+        }
         return withContext(Dispatchers.IO) {
             val result = getApplicationRelease.await(
                 GetApplicationRelease.Arguments(
@@ -36,13 +40,7 @@ class AppUpdateChecker(
     }
 }
 
-val GITHUB_REPO: String by lazy {
-    if (isNightlyBuildType) {
-        "mihonapp/mihon-preview"
-    } else {
-        "mihonapp/mihon"
-    }
-}
+const val GITHUB_REPO = "desapoint/yomifold-android"
 
 val RELEASE_TAG: String by lazy {
     if (isNightlyBuildType) {
