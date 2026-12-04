@@ -37,6 +37,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Scroll or turn pages on their own in the reader, at a set speed, from controls in the reader menu (Settings → Reader → Auto scroll) ([@Guzmazow](https://github.com/Guzmazow), [@AntsyLich](https://github.com/AntsyLich)) ([#2291](https://github.com/mihonapp/mihon/pull/2291))
 
 ### Changed
+- Reuse previously loaded Yomi Server pages while keeping them up to date when server page rendering changes.
 - Add padding to the Yomifold launcher mark so it has more room inside rounded icons.
 - Use a new decoder for images Android can't decode itself, like AVIF, JPEG XL and HEIF, and support JPEG 2000 images ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 - Keep online chapters cached for a day instead of up to a size limit ([@AntsyLich](https://github.com/AntsyLich))

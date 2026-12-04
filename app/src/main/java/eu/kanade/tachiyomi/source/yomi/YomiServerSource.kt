@@ -60,7 +60,7 @@ class YomiServerSource(
     private class Chapter(val contentId: String, val title: String, val chapter: String? = null)
 
     @Serializable
-    private class Manifest(val pageCount: Int)
+    private class Manifest(val pageCount: Int, val pageRevision: Int? = null)
 
     override suspend fun getPopularManga(page: Int) = catalogPage(page, "series")
 
@@ -143,15 +143,20 @@ class YomiServerSource(
         val path = "chapters/$root/$content"
         val manifest = fetch<Manifest>(connection.url(path, server))
         if (manifest.pageCount <= 0) throw IOException("The server returned an empty archive.")
+        val revision = manifest.pageRevision?.takeIf { it > 0 }?.let { "?revision=$it" }.orEmpty()
         return List(manifest.pageCount) { index ->
-            Page(index, imageUrl = "/$server/$path/pages/$index")
+            Page(index, imageUrl = "/$server/$path/pages/$index$revision")
         }
     }
 
     override fun imageRequest(page: Page): Request {
         val match = PAGE_PATH.matchEntire(page.imageUrl.orEmpty()) ?: throw IOException("Invalid Yomi Server page.")
-        val (_, server, root, content, index) = match.groupValues
-        return GET(connection.url("chapters/$root/$content/pages/$index", server).toString())
+        val (_, server, root, content, index, revision) = match.groupValues
+        return GET(
+            connection.url("chapters/$root/$content/pages/$index", server) {
+                if (revision.isNotEmpty()) addQueryParameter("revision", revision)
+            }.toString(),
+        )
     }
 
     override fun getMangaUrl(manga: SManga): String = baseUrl
@@ -199,6 +204,9 @@ class YomiServerSource(
         private val CONTENT_ID = Regex(CONTENT_ID_PATTERN)
         private val SERIES_PATH = Regex("/($UUID_PATTERN)/series/($UUID_PATTERN)/($SERIES_KEY_PATTERN)")
         private val CHAPTER_PATH = Regex("/($UUID_PATTERN)/chapters/($UUID_PATTERN)/($CONTENT_ID_PATTERN)")
-        private val PAGE_PATH = Regex("/($UUID_PATTERN)/chapters/($UUID_PATTERN)/($CONTENT_ID_PATTERN)/pages/([0-9]+)")
+        private val PAGE_PATH =
+            Regex(
+                "/($UUID_PATTERN)/chapters/($UUID_PATTERN)/($CONTENT_ID_PATTERN)/pages/([0-9]+)(?:\\?revision=([1-9][0-9]*))?",
+            )
     }
 }
