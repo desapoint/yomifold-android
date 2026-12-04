@@ -15,7 +15,7 @@ In GitHub Settings > Secrets and variables > Actions, create repository secrets 
 
 ## Releases
 
-The first planned tag is v0.1.0-beta.1 with Android versionCode 1. Increase versionCode monotonically for every published APK version. Set versionName to match the tag exactly. Tag only a reviewed main commit. The release workflow tests, signs, produces universal and ABI APKs and checksums, and creates a draft. Review assets and signing certificate, then manually publish the draft. Beta builds can update to later beta/rc/stable versions; stable builds ignore prereleases. Debug, FOSS and nightly variants are not distributed or updated in this initial release. No automatic publishing or server integration is included.
+Increase `versionCode` for every published APK version and set `versionName` to the intended tag without its leading `v`. Once the version bump has merged and passed CI, push the matching `v*` tag on that reviewed `main` commit. The tag starts the release workflow, which tests, signs, produces universal and ABI APKs and checksums, and creates a draft. Verify the package ID, version, checksums, and signing certificate before publishing. Use **Settings → About → Check for updates** in the installed GitHub release after publication. Beta builds can update to later beta, release-candidate, or stable versions. Stable builds only see stable releases. CI test APKs and debug, FOSS, and nightly builds skip Yomifold’s in-app update checks.
 
 ## Required verification before public beta
 

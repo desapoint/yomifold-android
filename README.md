@@ -6,13 +6,13 @@
 
 Independent Android manga and comic reader based on [Mihon](https://github.com/mihonapp/mihon).
 
-[Releases](https://github.com/desapoint/yomifold-android/releases) · [Issues](https://github.com/desapoint/yomifold-android/issues) · [Related server project](https://github.com/desapoint/manga-organizer)
+[Releases](https://github.com/desapoint/yomifold-android/releases) · [Issues](https://github.com/desapoint/yomifold-android/issues) · [Yomifold Server](https://github.com/desapoint/yomifold-server)
 
 </div>
 
 ## Scope
 
-Yomifold retains Mihon's standalone reading, library, backup and extension capabilities. Native Yomifold Server integration is planned, not included in the branding foundation. This fork is independently maintained and is not an official Mihon distribution.
+Yomifold is an independently maintained fork of Mihon. It retains Mihon’s standalone reading, library, backup, and extension capabilities. Use **Settings → Yomi Server** to connect to a self-hosted library and read chapters and volumes with progress saved on the device. Stock Mihon users can add the separate Yomi Server extension. [Set up remote reading](https://github.com/desapoint/yomifold-server/blob/main/docs/REMOTE-READING.md) · [Downloads and Mihon repository](https://desapoint.github.io/yomifold-server/)
 
 See [release and signing setup](docs/YOMIFOLD-RELEASE.md) and [shared branding](branding/README.md).
 
