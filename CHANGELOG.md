@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Show author, artist, and description from the connected Yomi Server.
 - Connect to a Yomi Server library and read its chapters and volumes with progress saved on this device.
 - Use the Latest tab in Yomi Server to find series with newly added chapters and volumes.
 - Add the navy and teal Yomi theme and select it by default during initial setup.

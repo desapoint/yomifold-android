@@ -51,6 +51,9 @@ class YomiServerSource(
         val hasCover: Boolean,
         val chapters: List<Chapter>,
         val coverRevision: String? = null,
+        val author: String? = null,
+        val artist: String? = null,
+        val description: String? = null,
     )
 
     @Serializable
@@ -105,7 +108,11 @@ class YomiServerSource(
         val details = fetch<SeriesDetails>(connection.url(path, server))
         return SMangaUpdate(
             if (fetchDetails) {
-                seriesManga(server, path, details.title, details.hasCover, details.coverRevision, initialized = true)
+                seriesManga(server, path, details.title, details.hasCover, details.coverRevision, initialized = true).apply {
+                    author = details.author
+                    artist = details.artist
+                    description = details.description
+                }
             } else {
                 manga
             },
