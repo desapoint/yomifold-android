@@ -108,7 +108,14 @@ class YomiServerSource(
         val details = fetch<SeriesDetails>(connection.url(path, server))
         return SMangaUpdate(
             if (fetchDetails) {
-                seriesManga(server, path, details.title, details.hasCover, details.coverRevision, initialized = true).apply {
+                seriesManga(
+                    server,
+                    path,
+                    details.title,
+                    details.hasCover,
+                    details.coverRevision,
+                    initialized = true,
+                ).apply {
                     author = details.author
                     artist = details.artist
                     description = details.description
