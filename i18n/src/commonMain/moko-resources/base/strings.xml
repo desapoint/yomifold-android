@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Yomifold</string>
+    <string name="yomi_server" translatable="false">Yomi Server</string>
+    <string name="yomi_server_summary">Connect to your server library</string>
+    <string name="yomi_server_connection">Server connection</string>
+    <string name="yomi_server_address">Server address</string>
+    <string name="yomi_server_connect">Connect</string>
+    <string name="yomi_server_connecting">Connecting…</string>
+    <string name="yomi_server_connection_error">Could not connect to Yomi Server.</string>
+    <string name="yomi_server_browse">Browse server library</string>
+    <string name="yomi_server_disconnect">Disconnect</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>

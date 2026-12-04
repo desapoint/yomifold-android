@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.yomi.YomiServerSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
@@ -1065,6 +1066,7 @@ class ReaderViewModel(
         if (!trackPreferences.autoUpdateTrack.get()) return
 
         val manga = manga ?: return
+        if (manga.source == YomiServerSource.ID) return
 
         // Reading the last page and leaving right away is common, so it outlives the reader
         appScope.launch {

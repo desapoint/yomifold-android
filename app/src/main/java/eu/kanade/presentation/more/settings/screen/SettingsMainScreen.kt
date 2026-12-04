@@ -187,6 +187,12 @@ data object SettingsMainScreen : NavKey {
             screen = SettingsLibraryScreen,
         ),
         Item(
+            titleRes = MR.strings.yomi_server,
+            subtitleRes = MR.strings.yomi_server_summary,
+            icon = MaterialSymbols.Rounded.Storage,
+            screen = SettingsYomiServerScreen,
+        ),
+        Item(
             titleRes = MR.strings.pref_category_reader,
             subtitleRes = MR.strings.pref_reader_summary,
             icon = MaterialSymbols.AutoMirroredRounded.ChromeReaderMode,
