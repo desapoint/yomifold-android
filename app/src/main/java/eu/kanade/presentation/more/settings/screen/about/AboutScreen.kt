@@ -163,7 +163,9 @@ fun AboutScreen() {
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://github.com/desapoint/yomifold-android/blob/main/PRIVACY.md") },
+                    onPreferenceClick = {
+                        uriHandler.openUri("https://github.com/desapoint/yomifold-android/blob/main/PRIVACY.md")
+                    },
                 )
             }
 
