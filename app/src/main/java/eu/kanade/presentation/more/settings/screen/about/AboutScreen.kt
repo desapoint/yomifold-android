@@ -242,7 +242,11 @@ fun getVersionName(buildTime: String?): String {
             }
         }
         else -> {
-            val channel = if (isFossBuildType) "FOSS" else if (BuildConfig.VERSION_NAME.contains("-")) "Preview" else "Stable"
+            val channel = when {
+                isFossBuildType -> "FOSS"
+                BuildConfig.VERSION_NAME.contains("-") -> "Preview"
+                else -> "Stable"
+            }
             "$channel v${BuildConfig.VERSION_NAME}".let {
                 if (buildTime != null) {
                     "$it ($buildTime)"
