@@ -151,7 +151,7 @@ class YomiServerSource(
 
     override fun imageRequest(page: Page): Request {
         val match = PAGE_PATH.matchEntire(page.imageUrl.orEmpty()) ?: throw IOException("Invalid Yomi Server page.")
-        val (_, server, root, content, index, revision) = match.groupValues
+        val (server, root, content, index, revision) = match.destructured
         return GET(
             connection.url("chapters/$root/$content/pages/$index", server) {
                 if (revision.isNotEmpty()) addQueryParameter("revision", revision)

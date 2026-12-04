@@ -53,14 +53,7 @@ jobs:
 
       - name: Run unit tests
         id: unit_tests
-        run: |
-          if ./gradlew testDebugUnitTest --console=plain > /tmp/yomifold-unit.log 2>&1; then
-            cat /tmp/yomifold-unit.log
-          else
-            cat /tmp/yomifold-unit.log
-            awk '/^e: |Could not |Received status code|What went wrong|unresolved|^FAILURE:|^ *[>] Execution failed/ { print "::error::" $0 }' /tmp/yomifold-unit.log | tail -n 25
-            exit 1
-          fi
+        run: ./gradlew testDebugUnitTest
 
       - name: Verify SQLDelight migrations
         run: ./gradlew verifySqlDelightMigration
