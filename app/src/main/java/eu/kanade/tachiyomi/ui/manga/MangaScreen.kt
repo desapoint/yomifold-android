@@ -137,9 +137,7 @@ fun MangaScreen(
                 viewModel.source,
             )
         }.takeIf { isHttpSource },
-        onTrackingClicked = if (successState.source.id == YomiServerSource.ID) {
-            null
-        } else {
+        onTrackingClicked = {
             if (!successState.hasLoggedInTrackers) {
                 navigator.openSettings(SettingsTrackingScreen, isTabletUi)
             } else {
@@ -151,7 +149,7 @@ fun MangaScreen(
                     ),
                 )
             }
-        },
+        }.takeIf { successState.source.id != YomiServerSource.ID },
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,
         onRefresh = viewModel::fetchAllFromSource,
