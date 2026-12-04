@@ -26,6 +26,9 @@ jobs:
   build:
     if: github.repository == 'desapoint/yomifold-android' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       publish: ${{ steps.plan.outputs.publish }}
       tag: ${{ steps.plan.outputs.tag }}
@@ -59,6 +62,23 @@ jobs:
           else
             echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi
+      - name: Get shared changelog generator
+        if: steps.plan.outputs.publish == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: desapoint/yomifold-server
+          ref: d399efe4370f16d6e082d1d777fa5db95a9e15b7
+          path: release-tools
+          persist-credentials: false
+      - name: Generate release notes
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
+        run: |
+          mkdir -p dist
+          python3 release-tools/packaging/release-notes.py --commit "$GITHUB_SHA" --previous "$PREVIOUS" \
+            --repo "$GITHUB_REPOSITORY" --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > dist/CHANGELOG.md
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         if: steps.plan.outputs.publish == 'true'
         with:
@@ -115,22 +135,6 @@ jobs:
             cp "$apk" "dist/yomifold$suffix-$TAG.apk"
           done
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-      - name: Get shared changelog generator
-        if: steps.plan.outputs.publish == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: desapoint/yomifold-server
-          ref: 5c051597d415b6ab1e1968c949dd61b1b218914b
-          path: release-tools
-          persist-credentials: false
-      - name: Generate release notes
-        if: steps.plan.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREVIOUS: ${{ steps.plan.outputs.previous }}
-        run: |
-          python3 release-tools/packaging/release-notes.py --commit "$GITHUB_SHA" --previous "$PREVIOUS" \
-            --repo "$GITHUB_REPOSITORY" --url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > dist/CHANGELOG.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: steps.plan.outputs.publish == 'true'
         with:

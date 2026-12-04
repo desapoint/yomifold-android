@@ -54,6 +54,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove "Custom hardware bitmap threshold" and "Custom display profile" advanced settings ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 
 ### Fixed
+- Publish Android betas when a merged change has a title and no commit body.
 - Use the built-in Yomi Server source when the separate Mihon extension is also installed.
 - Refresh cached Yomi Server covers after the selected cover changes on the server.
 - Fix extension settings showing duplicate entries after the app is restored from the background ([@AntsyLich](https://github.com/AntsyLich))
