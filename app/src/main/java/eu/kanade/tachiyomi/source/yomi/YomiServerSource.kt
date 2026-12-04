@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -28,7 +29,7 @@ class YomiServerSource(
     override val id = ID
     override val name = "Yomi Server"
     override val lang = "all"
-    override val supportsLatest = false
+    override val supportsLatest = true
     override val baseUrl get() = connection.browseUrl().removeSuffix("/")
     override val client get() = connection.client
 
@@ -36,10 +37,21 @@ class YomiServerSource(
     private class SeriesPage(val total: Long, val items: List<Series>)
 
     @Serializable
-    private class Series(val rootId: String, val key: String, val title: String, val hasCover: Boolean)
+    private class Series(
+        val rootId: String,
+        val key: String,
+        val title: String,
+        val hasCover: Boolean,
+        val coverRevision: String? = null,
+    )
 
     @Serializable
-    private class SeriesDetails(val title: String, val hasCover: Boolean, val chapters: List<Chapter>)
+    private class SeriesDetails(
+        val title: String,
+        val hasCover: Boolean,
+        val chapters: List<Chapter>,
+        val coverRevision: String? = null,
+    )
 
     @Serializable
     private class Chapter(val contentId: String, val title: String, val chapter: String? = null)
@@ -47,26 +59,35 @@ class YomiServerSource(
     @Serializable
     private class Manifest(val pageCount: Int)
 
-    override suspend fun getPopularManga(page: Int) = search(page, "")
+    override suspend fun getPopularManga(page: Int) = catalogPage(page, "series")
 
-    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = search(page, query)
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = catalogPage(
+        page,
+        "series",
+        query,
+    )
 
-    override suspend fun getLatestUpdates(page: Int) = search(page, "")
+    override suspend fun getLatestUpdates(page: Int): MangasPage = try {
+        catalogPage(page, "series/latest")
+    } catch (e: HttpException) {
+        if (e.code != 404) throw e
+        throw IOException("Update Yomifold Server to use the Latest tab.", e)
+    }
 
-    private suspend fun search(page: Int, query: String): MangasPage {
+    private suspend fun catalogPage(page: Int, endpoint: String, query: String = ""): MangasPage {
         val server = connection.serverId()
         val offset = (page - 1) * PAGE_SIZE
-        val url = connection.url("series", server) {
+        val url = connection.url(endpoint, server) {
             addQueryParameter("offset", offset.toString())
             addQueryParameter("limit", PAGE_SIZE.toString())
-            addQueryParameter("search", query.trim().take(160))
+            if (query.isNotBlank()) addQueryParameter("search", query.trim().take(160))
         }
         val result = fetch<SeriesPage>(url)
         val manga = result.items.map { item ->
             val root = checked(item.rootId, UUID)
             val key = checked(item.key, SERIES_KEY)
             val path = "series/$root/$key"
-            seriesManga(server, path, item.title, item.hasCover)
+            seriesManga(server, path, item.title, item.hasCover, item.coverRevision)
         }
         return MangasPage(manga, offset.toLong() + result.items.size < result.total)
     }
@@ -83,7 +104,11 @@ class YomiServerSource(
         val path = "series/$root/$key"
         val details = fetch<SeriesDetails>(connection.url(path, server))
         return SMangaUpdate(
-            if (fetchDetails) seriesManga(server, path, details.title, details.hasCover, initialized = true) else manga,
+            if (fetchDetails) {
+                seriesManga(server, path, details.title, details.hasCover, details.coverRevision, initialized = true)
+            } else {
+                manga
+            },
             if (fetchChapters) {
                 details.chapters.map { item ->
                     SChapter.create().apply {
@@ -124,12 +149,19 @@ class YomiServerSource(
         path: String,
         title: String,
         cover: Boolean,
+        coverRevision: String?,
         initialized: Boolean = false,
     ): SManga =
         SManga.create().apply {
             this.title = title
             url = "/$server/$path"
-            thumbnail_url = if (cover) connection.url("$path/cover", server).toString() else null
+            thumbnail_url = if (cover) {
+                connection.url("$path/cover", server) {
+                    coverRevision?.let { addQueryParameter("revision", it) }
+                }.toString()
+            } else {
+                null
+            }
             this.initialized = initialized
         }
 
@@ -143,6 +175,7 @@ class YomiServerSource(
 
     companion object {
         const val ID = 0x594F4D4953455256L
+        const val EXTENSION_PACKAGE = "eu.kanade.tachiyomi.extension.all.yomiserver"
         private const val PAGE_SIZE = 50
         private const val UUID_PATTERN = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
         private const val SERIES_KEY_PATTERN = "[a-f0-9]{64}"
