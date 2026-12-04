@@ -8,6 +8,8 @@ Independent Android manga and comic reader based on [Mihon](https://github.com/m
 
 [Releases](https://github.com/desapoint/yomifold-android/releases) · [Issues](https://github.com/desapoint/yomifold-android/issues) · [Yomifold Server](https://github.com/desapoint/yomifold-server)
 
+App changes merged to `main` publish a signed beta after the release checks pass. Beta tags include the UTC date and a two-digit main-branch sequence. To publish a stable release, merge a change to [the release version](packaging/android-release-version.txt) with a plain version such as `0.1.0`.
+
 </div>
 
 ## Scope

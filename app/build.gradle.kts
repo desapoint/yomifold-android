@@ -38,8 +38,8 @@ android {
         applicationId = "app.yomifold"
 
         // Independent Yomifold release sequence; never reset on upstream sync.
-        versionCode = 3
-        versionName = "0.1.0-beta.3"
+        versionCode = providers.environmentVariable("YOMIFOLD_VERSION_CODE").orNull?.toInt() ?: 3
+        versionName = providers.environmentVariable("YOMIFOLD_VERSION_NAME").getOrElse("0.1.0-beta.3")
 
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
