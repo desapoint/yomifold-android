@@ -58,7 +58,7 @@ jobs:
             cat /tmp/yomifold-unit.log
           else
             cat /tmp/yomifold-unit.log
-            awk '/^e: |Could not |Received status code|What went wrong|unresolved|^ *>/ { print "::error::" $0; if (++count == 25) exit }' /tmp/yomifold-unit.log
+            awk '/^e: |Could not |Received status code|What went wrong|unresolved|^FAILURE:|^ *[>] Execution failed/ { print "::error::" $0 }' /tmp/yomifold-unit.log | tail -n 25
             exit 1
           fi
 
