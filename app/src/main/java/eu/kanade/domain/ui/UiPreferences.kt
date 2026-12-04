@@ -4,6 +4,7 @@ import android.text.format.DateFormat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -24,16 +25,17 @@ import java.util.Locale
 @SingleIn(AppScope::class)
 class UiPreferences(
     preferenceStore: PreferenceStore,
+    basePreferences: BasePreferences,
 ) {
 
     val themeMode: Preference<ThemeMode> = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
 
     val appTheme: Preference<AppTheme> = preferenceStore.getEnum(
         "pref_app_theme",
-        if (DeviceUtil.isDynamicColorAvailable) {
-            AppTheme.MONET
-        } else {
-            AppTheme.DEFAULT
+        when {
+            !basePreferences.shownOnboardingFlow.get() -> AppTheme.YOMI
+            DeviceUtil.isDynamicColorAvailable -> AppTheme.MONET
+            else -> AppTheme.DEFAULT
         },
     )
 

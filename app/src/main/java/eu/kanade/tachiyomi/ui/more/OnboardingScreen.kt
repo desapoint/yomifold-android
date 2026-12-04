@@ -25,6 +25,9 @@ fun OnboardingScreen() {
     val shownOnboardingFlow by basePreferences.shownOnboardingFlow.collectAsState()
 
     val finishOnboarding: () -> Unit = {
+        val appTheme = context.appGraph.uiPreferences.appTheme
+        // The onboarding default is only used before setup is complete.
+        if (!shownOnboardingFlow && !appTheme.isSet()) appTheme.set(appTheme.get())
         basePreferences.shownOnboardingFlow.set(true)
         navigator.pop()
     }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="yomi_primary">#2DD4BF</color>
+    <color name="yomi_on_primary">#101827</color>
+    <color name="yomi_primary_container">#173944</color>
+    <color name="yomi_on_primary_container">#A8F3E6</color>
+    <color name="yomi_inverse_primary">#0F766E</color>
+    <color name="yomi_tertiary">#96E2AA</color>
+    <color name="yomi_on_tertiary">#113821</color>
+    <color name="yomi_tertiary_container">#20512E</color>
+    <color name="yomi_on_tertiary_container">#CCF1D6</color>
+    <color name="yomi_surface">#101827</color>
+    <color name="yomi_on_surface">#F8FAFC</color>
+    <color name="yomi_on_surface_variant">#A6B6C9</color>
+    <color name="yomi_inverse_surface">#E5EDF4</color>
+    <color name="yomi_inverse_on_surface">#101827</color>
+    <color name="yomi_error">#FF7D92</color>
+    <color name="yomi_on_error">#4B071A</color>
+    <color name="yomi_error_container">#74162C</color>
+    <color name="yomi_on_error_container">#FFDCE2</color>
+    <color name="yomi_outline">#758AA3</color>
+    <color name="yomi_outline_variant">#30425A</color>
+    <color name="yomi_surface_bright">#30425A</color>
+    <color name="yomi_surface_dim">#101827</color>
+    <color name="yomi_surface_container_lowest">#090E18</color>
+    <color name="yomi_surface_container_low">#121D2C</color>
+    <color name="yomi_surface_container">#131E2F</color>
+    <color name="yomi_surface_container_high">#182437</color>
+    <color name="yomi_surface_container_highest">#223249</color>
+</resources>
