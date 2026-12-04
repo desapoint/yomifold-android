@@ -22,7 +22,15 @@ object ReleaseVersion {
     fun compare(left: String, right: String): Int? {
         val a = parse(left) ?: return null
         val b = parse(right) ?: return null
-        return compareValuesBy(a, b, Version::major, Version::minor, Version::patch, Version::channel, Version::sequence)
+        return compareValuesBy(
+            a,
+            b,
+            Version::major,
+            Version::minor,
+            Version::patch,
+            Version::channel,
+            Version::sequence,
+        )
     }
 
     fun isNewer(candidate: String, installed: String): Boolean = (compare(candidate, installed) ?: 0) > 0
