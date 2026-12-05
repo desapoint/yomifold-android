@@ -64,10 +64,13 @@ class YomiServerSource(
 
     override suspend fun getPopularManga(page: Int) = catalogPage(page, "series")
 
+    override fun getFilterList() = YomiCatalogFilters.list()
+
     override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = catalogPage(
         page,
         "series",
         query,
+        filters,
     )
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = try {
@@ -77,22 +80,34 @@ class YomiServerSource(
         throw IOException("Update Yomifold Server to use the Latest tab.", e)
     }
 
-    private suspend fun catalogPage(page: Int, endpoint: String, query: String = ""): MangasPage {
+    private suspend fun catalogPage(
+        page: Int,
+        endpoint: String,
+        query: String = "",
+        filters: FilterList = FilterList(),
+    ): MangasPage {
         val server = connection.serverId()
-        val offset = (page - 1) * PAGE_SIZE
-        val url = connection.url(endpoint, server) {
+        val offset = YomiCatalogFilters.offset(page, PAGE_SIZE, filters)
+        val catalogEndpoint = if (YomiCatalogFilters.active(filters)) "series/filter" else endpoint
+        val url = connection.url(catalogEndpoint, server) {
             addQueryParameter("offset", offset.toString())
             addQueryParameter("limit", PAGE_SIZE.toString())
             if (query.isNotBlank()) addQueryParameter("search", query.trim().take(160))
+            YomiCatalogFilters.apply(this, filters)
         }
-        val result = fetch<SeriesPage>(url)
+        val result = try {
+            fetch<SeriesPage>(url)
+        } catch (e: HttpException) {
+            if (e.code != 404 || catalogEndpoint == endpoint) throw e
+            throw IOException("Update Yomifold Server to filter the catalog.", e)
+        }
         val manga = result.items.map { item ->
             val root = checked(item.rootId, UUID)
             val key = checked(item.key, SERIES_KEY)
             val path = "series/$root/$key"
             seriesManga(server, path, item.title, item.hasCover, item.coverRevision)
         }
-        return MangasPage(manga, offset.toLong() + result.items.size < result.total)
+        return MangasPage(manga, offset + result.items.size < result.total)
     }
 
     override suspend fun getMangaUpdate(
