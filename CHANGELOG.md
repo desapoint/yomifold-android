@@ -12,6 +12,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Filter and sort the Yomi Server catalog from the Browse filter sheet.
 - Show author, artist, and description from the connected Yomi Server.
 - Connect to a Yomi Server library and read its chapters and volumes with progress saved on this device.
 - Use the Latest tab in Yomi Server to find series with newly added chapters and volumes.
