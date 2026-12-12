@@ -893,7 +893,8 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            viewModel.loadNextChapter()?.let(::moveToPageIndex)
+            val page = viewModel.loadNextChapter()
+            if (!viewModel.isYomiLayout && page != null) moveToPageIndex(page)
         }
     }
 
@@ -903,7 +904,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
-            if (viewModel.loadPreviousChapter()) moveToPageIndex(0)
+            if (viewModel.loadPreviousChapter() && !viewModel.isYomiLayout) moveToPageIndex(0)
         }
     }
 

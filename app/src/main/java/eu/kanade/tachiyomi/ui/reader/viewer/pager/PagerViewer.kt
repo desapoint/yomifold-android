@@ -214,6 +214,8 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     /**
      * Sets the active [chapters] on this pager.
      */
+    private var appliedJump: ViewerChapters? = null
+
     private fun setChaptersInternal(chapters: ViewerChapters) {
         // Remove listener so the change in item doesn't trigger it
         pager.removeOnPageChangeListener(pagerListener)
@@ -223,10 +225,18 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
         adapter.setChapters(chapters, forceTransition)
 
         // Layout the pager once a chapter is being set
-        if (pager.isGone) {
+        val jump = chapters.startPage?.takeIf { appliedJump !== chapters }
+        if (pager.isGone || jump != null) {
             logcat { "Pager first layout" }
             val pages = chapters.currChapter.pages ?: return
-            moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+            val page = pages[min(jump ?: chapters.currChapter.requestedPage, pages.lastIndex)]
+            if (jump == null) {
+                moveToPage(page)
+            } else {
+                val position = adapter.items.indexOf(page)
+                if (position >= 0) pager.setCurrentItem(position, false)
+                appliedJump = chapters
+            }
             pager.isVisible = true
         }
 

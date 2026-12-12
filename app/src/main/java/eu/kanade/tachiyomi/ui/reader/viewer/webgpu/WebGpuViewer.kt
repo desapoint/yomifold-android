@@ -1857,16 +1857,18 @@ open class WebGpuViewer(
         val pages = chapters.currChapter.pages
         if (pages.isNullOrEmpty()) return
 
+        val jump = chapters.startPage?.takeIf { this.viewerChapters !== chapters }
         this.viewerChapters = chapters
 
         // Only when nothing shows yet - re-setting chapters must not move the page.
         val previous = currentPage?.takeIf { current ->
+            if (jump != null) return@takeIf false
             val chapter = progressPage(current)?.page?.chapter
             !activity.viewModel.isYomiLayout || chapter === chapters.currChapter ||
                 (chapter != null && (chapter === chapters.prevChapter || chapter === chapters.nextChapter)) ||
                 current.prevChapter === chapters.currChapter || current.nextChapter === chapters.currChapter
         }
-        val page = previous ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+        val page = previous ?: getPage(pages[min(jump ?: chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
         progressPage(anchor)?.let { activity.onPageSelected(it.page) }

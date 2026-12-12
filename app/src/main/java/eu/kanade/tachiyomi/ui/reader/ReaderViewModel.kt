@@ -523,7 +523,7 @@ class ReaderViewModel(
             savedState["yomi_layout"] = release
             chapterList = chapters
         }
-        loadChapter(loader, entry)
+        loadChapter(loader, entry, entry.requestedPage)
         return true
     }
 
@@ -541,11 +541,17 @@ class ReaderViewModel(
         if (startPage != null) chapter.requestedPage = startPage
 
         val temporary = temporaryYomiChapter?.takeIf { it.chapter === chapter }
+        val viewerStartPage = startPage.takeIf { isYomiLayout }
         val chapterPos = chapterList.indexOf(chapter)
         val newChapters = if (temporary != null) {
-            ViewerChapters(chapter, null, temporary.next, temporary.nextPage)
+            ViewerChapters(chapter, null, temporary.next, temporary.nextPage, viewerStartPage)
         } else {
-            ViewerChapters(chapter, chapterList.getOrNull(chapterPos - 1), chapterList.getOrNull(chapterPos + 1))
+            ViewerChapters(
+                chapter,
+                chapterList.getOrNull(chapterPos - 1),
+                chapterList.getOrNull(chapterPos + 1),
+                startPage = viewerStartPage,
+            )
         }
         preloadNextChapterAfter(newChapters)
 
@@ -571,7 +577,7 @@ class ReaderViewModel(
      * Called when the user changed to the given [chapter] when changing pages from the viewer.
      * It's used only to set this chapter as active.
      */
-    private fun loadNewChapter(chapter: ReaderChapter) {
+    private fun loadNewChapter(chapter: ReaderChapter, startPage: Int? = null) {
         val loader = loader ?: return
 
         viewModelScope.launch(Dispatchers.IO) {
@@ -581,7 +587,7 @@ class ReaderViewModel(
             restartReadTimer()
 
             try {
-                loadChapter(loader, chapter)
+                loadChapter(loader, chapter, startPage)
             } catch (e: Throwable) {
                 if (e is CancellationException) {
                     throw e
@@ -699,6 +705,11 @@ class ReaderViewModel(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+        val returnPage = temporaryYomiChapter?.takeIf { it.next === selectedChapter }?.nextPage
+        if (returnPage != null && page.index < returnPage) {
+            loadNewChapter(selectedChapter, returnPage)
+            return
+        }
         activeChapter = selectedChapter
         selectedChapter.pageLoader?.onPageSelected(page)
 
