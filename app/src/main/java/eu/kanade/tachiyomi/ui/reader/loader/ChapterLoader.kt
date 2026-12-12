@@ -34,6 +34,7 @@ class ChapterLoader(
     private val isBeingRead: (ReaderChapter) -> Boolean,
     private val manga: Manga,
     private val source: Source,
+    private val loadDownloads: Boolean = true,
 ) {
 
     /**
@@ -85,7 +86,7 @@ class ChapterLoader(
      */
     private suspend fun getPageLoader(chapter: ReaderChapter): PageLoader {
         val dbChapter = chapter.chapter
-        val isDownloaded = downloadManager.isChapterDownloadedOnDisk(
+        val isDownloaded = loadDownloads && downloadManager.isChapterDownloadedOnDisk(
             dbChapter.name,
             dbChapter.scanlator,
             dbChapter.url,

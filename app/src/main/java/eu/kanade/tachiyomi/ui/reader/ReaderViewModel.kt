@@ -35,6 +35,8 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.source.yomi.YomiLayoutProgress
+import eu.kanade.tachiyomi.source.yomi.YomiReaderLayout
 import eu.kanade.tachiyomi.source.yomi.YomiServerSource
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
@@ -107,6 +109,7 @@ class ReaderViewModel(
     @AppCoroutineScope private val appScope: CoroutineScope,
     private val context: Context,
     private val sourceManager: SourceManager,
+    private val yomiSource: YomiServerSource,
     private val downloadManager: DownloadManager,
     private val downloadProvider: DownloadProvider,
     private val imageSaver: ImageSaver,
@@ -149,8 +152,11 @@ class ReaderViewModel(
      */
     val mangaId = savedState.get<Long>("manga") ?: -1L
     private val initialChapterId = savedState.get<Long>("chapter") ?: -1L
+    private var layoutRelease = savedState.get<String>("yomi_layout")
+    val isYomiLayout get() = layoutRelease != null
+    private val layoutProgress = YomiLayoutProgress(context)
 
-    val hasValidArgs = mangaId != -1L && initialChapterId != -1L
+    val hasValidArgs = mangaId != -1L && (initialChapterId != -1L || isYomiLayout)
 
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
@@ -308,13 +314,19 @@ class ReaderViewModel(
             .distinctUntilChanged()
             .filterNotNull()
             .onEach { currentChapter ->
-                if (chapterPageIndex >= 0) {
+                val sameSection =
+                    !isYomiLayout || savedState.get<String>("yomi_layout_section") == currentChapter.chapter.url
+                if (chapterPageIndex >= 0 && sameSection) {
                     // Restore from SavedState
                     currentChapter.requestedPage = chapterPageIndex
                 } else if (!currentChapter.chapter.read) {
                     currentChapter.requestedPage = currentChapter.chapter.lastPageRead
                 }
                 chapterId = currentChapter.chapter.id
+                if (isYomiLayout) {
+                    savedState["yomi_layout_section"] = currentChapter.chapter.url
+                    chapterPageIndex = currentChapter.requestedPage
+                }
             }
             .launchIn(viewModelScope)
 
@@ -352,6 +364,11 @@ class ReaderViewModel(
             try {
                 val manga = getManga.await(mangaId) ?: error("Requested manga of id $mangaId not found")
                 val source = sourceManager.getOrStub(manga.source)
+                if (isYomiLayout &&
+                    source.id != YomiServerSource.ID
+                ) {
+                    error("A Yomi Server release requires a Yomi Server series.")
+                }
                 incognitoMode = getIncognitoState.await(manga.source)
                 mutableState.update { it.copy(manga = manga, source = source) }
                 if (chapterId == -1L) chapterId = initialChapterId
@@ -366,9 +383,25 @@ class ReaderViewModel(
                     { it === activeChapter },
                     manga,
                     source,
+                    loadDownloads = !isYomiLayout,
                 )
 
-                chapterList = loadChapterList()
+                val release = layoutRelease
+                if (release == null) {
+                    chapterList = loadChapterList()
+                } else {
+                    val layout = yomiSource.readLayout(manga.url, release, chapters = true)
+                    val (chapters, entry) = layoutChapters(
+                        manga,
+                        layout,
+                        release,
+                        restoredUrl = savedState["yomi_layout_section"],
+                        restoredPage = chapterPageIndex,
+                    )
+                    chapterList = chapters
+                    chapterId = entry.chapter.id
+                    chapterPageIndex = entry.chapter.lastPageRead
+                }
                 loadChapter(loader!!, chapterList.first { chapterId == it.chapter.id })
             } catch (e: Throwable) {
                 if (e is CancellationException) {
@@ -377,6 +410,88 @@ class ReaderViewModel(
                 mutableState.update { it.copy(initError = e) }
             }
         }
+    }
+
+    private fun layoutChapters(
+        manga: Manga,
+        layout: YomiReaderLayout,
+        release: String,
+        restoredUrl: String? = null,
+        restoredPage: Int = 0,
+    ): Pair<List<ReaderChapter>, ReaderChapter> {
+        check(layout.release == release && layout.chapters.isNotEmpty()) {
+            "This release has no available reading sections."
+        }
+        val progress = layoutProgress.read(manga.url, release)
+        val chapters = layout.chapters.mapIndexed { index, entry ->
+            val url = yomiSource.layoutChapterUrl(manga.url, entry)
+            val page = when (url) {
+                restoredUrl -> restoredPage.coerceAtLeast(0)
+                progress?.url -> progress?.page ?: 0
+                else -> 0
+            }
+            ReaderChapter(
+                Chapter.create().copy(
+                    id = -2L - index,
+                    mangaId = manga.id,
+                    name = entry.title,
+                    url = url,
+                    lastPageRead = page,
+                ),
+            )
+        }
+        val requestedSection = restoredUrl?.substringBefore('?') ?: progress?.url?.substringBefore('?')
+        val position = chapters.indexOfFirst { it.chapter.url.substringBefore('?') == requestedSection }
+        val savedChapter = chapters.getOrElse(position) { chapters.first() }
+        val nextChapter = if (restoredUrl == null && progress?.finished == true &&
+            savedChapter.chapter.url == progress.url
+        ) {
+            chapters.getOrNull(position + 1)
+        } else {
+            null
+        }
+        return chapters to (nextChapter ?: savedChapter)
+    }
+
+    suspend fun readYomiLayouts(): YomiReaderLayout = yomiSource.readLayout(checkNotNull(manga).url)
+
+    suspend fun setPreferredYomiLayout(release: String?) = yomiSource.setPreferredLayout(
+        checkNotNull(manga).url,
+        release,
+    )
+
+    suspend fun switchYomiLayout(release: String, openSaved: Boolean): Boolean {
+        if (!isYomiLayout || release == layoutRelease) return true
+        val manga = checkNotNull(manga)
+        val current = checkNotNull(getCurrentChapter())
+        val loader = checkNotNull(loader)
+        val layout = yomiSource.readLayout(manga.url, release, chapters = true)
+        val match = if (openSaved) null else yomiSource.matchLayout(current.chapter.url, current.requestedPage, release)
+        val target = layout.chapters.firstOrNull { it.node == match?.node && it.pageRevision == match?.pageRevision }
+        if (!openSaved && (target == null || match?.pageIndex == null)) return false
+        val (chapters, entry) = layoutChapters(
+            manga,
+            layout,
+            release,
+            restoredUrl = target?.let { yomiSource.layoutChapterUrl(manga.url, it) },
+            restoredPage = match?.pageIndex ?: 0,
+        )
+
+        try {
+            loader.loadChapter(entry)
+        } catch (e: Throwable) {
+            entry.pageLoader?.recycle()
+            throw e
+        }
+        saveChapterProgress()
+        nextChapterPreloadJob?.cancel()
+        layoutRelease = release
+        savedState["yomi_layout"] = release
+        savedState["yomi_layout_section"] = entry.chapter.url
+        chapterPageIndex = entry.chapter.lastPageRead
+        chapterList = chapters
+        loadChapter(loader, entry)
+        return true
     }
 
     /**
@@ -499,7 +614,7 @@ class ReaderViewModel(
             return
         }
 
-        if (chapter.pageLoader?.isLocal == false) {
+        if (!isYomiLayout && chapter.pageLoader?.isLocal == false) {
             val manga = manga ?: return
             val dbChapter = chapter.chapter
             val source = state.value.source ?: return
@@ -565,7 +680,7 @@ class ReaderViewModel(
     }
 
     private fun downloadNextChapters() {
-        if (downloadAheadAmount == 0) return
+        if (isYomiLayout || downloadAheadAmount == 0) return
         val manga = manga ?: return
 
         // Only download ahead if current + next chapter is already downloaded too to avoid jank
@@ -602,6 +717,7 @@ class ReaderViewModel(
      * if setting is enabled and [currentChapter] is queued for download
      */
     private suspend fun cancelQueuedDownloads(currentChapter: ReaderChapter): Download? {
+        if (isYomiLayout) return null
         return downloadManager.getQueuedDownloadOrNull(currentChapter.chapter.id)?.also {
             downloadManager.cancelQueuedDownloads(listOf(it))
         }
@@ -691,6 +807,17 @@ class ReaderViewModel(
      * Writes the progress of [readerChapter] on the app scope, so it's saved even when the reader is closing.
      */
     private fun writeChapterProgress(readerChapter: ReaderChapter, onComplete: Boolean) {
+        if (isYomiLayout) {
+            val mangaUrl = manga?.url ?: return
+            val chapter = readerChapter.chapter
+            val release = yomiSource.layoutRelease(chapter.url) ?: return
+            layoutProgress.save(
+                mangaUrl,
+                release,
+                YomiLayoutProgress.Position(chapter.url, chapter.lastPageRead, onComplete),
+            )
+            return
+        }
         // Immediate and through the mutex, which is fair, so the writes land in the order they were made
         appScope.launch(Dispatchers.Main.immediate) {
             progressWrites.withLock {
@@ -747,6 +874,7 @@ class ReaderViewModel(
      */
     private suspend fun updateHistory() {
         saveChapterProgress()
+        if (isYomiLayout) return
         getCurrentChapter()?.let { readerChapter ->
             if (incognitoMode) return@let
 
@@ -800,6 +928,7 @@ class ReaderViewModel(
      * Bookmarks the currently active chapter.
      */
     fun toggleChapterBookmark() {
+        if (isYomiLayout) return
         val readerChapter = getCurrentChapter() ?: return
         val bookmarked = !readerChapter.chapter.bookmark
         readerChapter.update { it.copy(bookmark = bookmarked) }
@@ -1088,6 +1217,7 @@ class ReaderViewModel(
      * are ignored.
      */
     private fun deletePendingChapters() {
+        if (isYomiLayout) return
         appScope.launch {
             // Progress writes started before leaving may still enqueue the chapter just finished
             progressWrites.withLock {}

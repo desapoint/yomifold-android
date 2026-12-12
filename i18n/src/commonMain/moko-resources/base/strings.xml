@@ -10,6 +10,18 @@
     <string name="yomi_server_connection_error">Could not connect to Yomi Server.</string>
     <string name="yomi_server_browse">Browse server library</string>
     <string name="yomi_server_disconnect">Disconnect</string>
+    <string name="yomi_reader_layouts">Release layouts</string>
+    <string name="yomi_reader_no_layouts">This series has no saved reading layouts.</string>
+    <string name="yomi_reader_layout_error">Could not load the release layouts.</string>
+    <string name="yomi_reader_layout_update_server">Update Yomifold Server to read saved layouts.</string>
+    <string name="yomi_reader_layout_preferred">Preferred release</string>
+    <string name="yomi_reader_layout_prefer">Set as preferred</string>
+    <string name="yomi_reader_layout_clear">Clear preference</string>
+    <string name="yomi_reader_layout_open">Read release</string>
+    <string name="yomi_reader_layout_save_error">Could not save the preferred release.</string>
+    <string name="yomi_reader_layout_open_error">Could not open the selected release.</string>
+    <string name="yomi_reader_layout_no_match">No verified match for this page. Open the saved position or start of the selected release?</string>
+    <string name="yomi_reader_layout_saved_position">Open saved position</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>

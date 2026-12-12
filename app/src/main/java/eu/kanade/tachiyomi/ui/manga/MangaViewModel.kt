@@ -47,6 +47,8 @@ import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.getNameForMangaInfo
+import eu.kanade.tachiyomi.source.yomi.YomiReaderLayout
+import eu.kanade.tachiyomi.source.yomi.YomiServerSource
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
@@ -142,6 +144,7 @@ class MangaViewModel(
     private val filterChaptersForDownload: FilterChaptersForDownload,
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     private val sourceManager: SourceManager,
+    private val yomiSource: YomiServerSource,
     private val refreshTracks: RefreshTracks,
     private val coverCache: CoverCache,
 ) : ViewModel() {
@@ -156,6 +159,13 @@ class MangaViewModel(
     }
 
     val snackbarHostState: SnackbarHostState = SnackbarHostState()
+
+    suspend fun readYomiLayouts(): YomiReaderLayout = yomiSource.readLayout(checkNotNull(manga).url)
+
+    suspend fun setPreferredYomiLayout(release: String?) = yomiSource.setPreferredLayout(
+        checkNotNull(manga).url,
+        release,
+    )
 
     private val successState: State.Success?
         get() = state.value as? State.Success

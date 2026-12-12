@@ -37,6 +37,7 @@ fun MangaToolbar(
     onClickRefresh: () -> Unit,
     onClickMigrate: (() -> Unit)?,
     onClickEditNotes: () -> Unit,
+    onOpenYomiLayouts: (() -> Unit)?,
 
     // For action mode
     actionModeCounter: Int,
@@ -116,6 +117,9 @@ fun MangaToolbar(
                             onClick = onClickRefresh,
                         ),
                     )
+                    onOpenYomiLayouts?.let {
+                        add(AppBar.OverflowAction(title = stringResource(MR.strings.yomi_reader_layouts), onClick = it))
+                    }
                     if (onClickEditCategory != null) {
                         add(
                             AppBar.OverflowAction(

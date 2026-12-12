@@ -60,7 +60,10 @@ class YomiServerSource(
     private class Chapter(val contentId: String, val title: String, val chapter: String? = null)
 
     @Serializable
-    private class Manifest(val pageCount: Int, val pageRevision: Int? = null)
+    private class Manifest(val pageCount: Int, val pageRevision: Long? = null)
+
+    @Serializable
+    private class LayoutSwitchResponse(val match: YomiLayoutMatch? = null)
 
     override suspend fun getPopularManga(page: Int) = catalogPage(page, "series")
 
@@ -153,6 +156,17 @@ class YomiServerSource(
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
+        NATIVE_CHAPTER_PATH.matchEntire(chapter.url)?.let { match ->
+            val (server, path, revision) = match.destructured
+            val manifest = fetch<Manifest>(connection.url(path, server))
+            if (manifest.pageRevision != revision.toLongOrNull()) {
+                throw IOException("This release changed. Reopen its layout to load the current pages.")
+            }
+            if (manifest.pageCount <= 0) throw IOException("The server returned an empty reading section.")
+            return List(manifest.pageCount) { index ->
+                Page(index, imageUrl = "/$server/$path/pages/$index?revision=$revision")
+            }
+        }
         val match = CHAPTER_PATH.matchEntire(chapter.url) ?: throw IOException("Invalid Yomi Server chapter.")
         val (_, server, root, content) = match.groupValues
         val path = "chapters/$root/$content"
@@ -165,6 +179,14 @@ class YomiServerSource(
     }
 
     override fun imageRequest(page: Page): Request {
+        NATIVE_PAGE_PATH.matchEntire(page.imageUrl.orEmpty())?.let { match ->
+            val (server, path, index, revision) = match.destructured
+            return GET(
+                connection.url("$path/pages/$index", server) {
+                    addQueryParameter("revision", revision)
+                }.toString(),
+            )
+        }
         val match = PAGE_PATH.matchEntire(page.imageUrl.orEmpty()) ?: throw IOException("Invalid Yomi Server page.")
         val (server, root, content, index, revision) = match.destructured
         return GET(
@@ -172,6 +194,54 @@ class YomiServerSource(
                 if (revision.isNotEmpty()) addQueryParameter("revision", revision)
             }.toString(),
         )
+    }
+
+    suspend fun readLayout(mangaUrl: String, release: String? = null, chapters: Boolean = false): YomiReaderLayout {
+        val (server, root, series) = seriesIdentity(mangaUrl)
+        val layout = fetch<YomiReaderLayout>(
+            connection.url("series/$root/$series/layout-reader", server) {
+                if (release != null) addQueryParameter("release", checked(release, CONTENT_ID))
+                if (chapters) addQueryParameter("chapters", "true")
+            },
+        )
+        if (layout.chapters.any {
+                val path = NATIVE_CHAPTER_PATH.matchEntire(it.readerUrl(server))?.groupValues?.get(2)
+                path == null || !path.startsWith("layouts/$root/$series/${layout.release}/")
+            }
+        ) {
+            throw IOException("The server returned a section from a different release.")
+        }
+        return layout
+    }
+
+    suspend fun setPreferredLayout(mangaUrl: String, release: String?) {
+        val (server, root, series) = seriesIdentity(mangaUrl)
+        connection.setPreferredLayout(server, root, series, release?.let { checked(it, CONTENT_ID) })
+    }
+
+    suspend fun matchLayout(chapterUrl: String, page: Int, target: String): YomiLayoutMatch? {
+        val match = NATIVE_CHAPTER_PATH.matchEntire(chapterUrl) ?: return null
+        val (server, path, revision) = match.destructured
+        return fetch<LayoutSwitchResponse>(
+            connection.url("$path/switch", server) {
+                addQueryParameter("target", checked(target, CONTENT_ID))
+                addQueryParameter("page", page.toString())
+                addQueryParameter("revision", revision)
+            },
+        ).match
+    }
+
+    fun layoutChapterUrl(mangaUrl: String, chapter: YomiLayoutChapter): String = chapter.readerUrl(
+        seriesIdentity(mangaUrl).first,
+    )
+
+    fun layoutRelease(chapterUrl: String): String? = NATIVE_CHAPTER_PATH.matchEntire(chapterUrl)
+        ?.groupValues?.get(2)?.substringBeforeLast('/')?.substringAfterLast('/')
+
+    private fun seriesIdentity(mangaUrl: String): Triple<String, String, String> {
+        val match = SERIES_PATH.matchEntire(mangaUrl) ?: throw IOException("Invalid Yomi Server series.")
+        val (server, root, series) = match.destructured
+        return Triple(server, root, series)
     }
 
     override fun getMangaUrl(manga: SManga): String = baseUrl
@@ -214,11 +284,15 @@ class YomiServerSource(
         private const val UUID_PATTERN = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
         private const val SERIES_KEY_PATTERN = "[a-f0-9]{64}"
         private const val CONTENT_ID_PATTERN = "[a-f0-9]{32}"
+        private const val LAYOUT_PATH = "layouts/$UUID_PATTERN/$SERIES_KEY_PATTERN/" +
+            "$CONTENT_ID_PATTERN/$CONTENT_ID_PATTERN"
         private val UUID = Regex(UUID_PATTERN)
         private val SERIES_KEY = Regex(SERIES_KEY_PATTERN)
         private val CONTENT_ID = Regex(CONTENT_ID_PATTERN)
         private val SERIES_PATH = Regex("/($UUID_PATTERN)/series/($UUID_PATTERN)/($SERIES_KEY_PATTERN)")
         private val CHAPTER_PATH = Regex("/($UUID_PATTERN)/chapters/($UUID_PATTERN)/($CONTENT_ID_PATTERN)")
+        private val NATIVE_CHAPTER_PATH = Regex("/($UUID_PATTERN)/($LAYOUT_PATH)\\?revision=([1-9][0-9]*)")
+        private val NATIVE_PAGE_PATH = Regex("/($UUID_PATTERN)/($LAYOUT_PATH)/pages/([0-9]+)\\?revision=([1-9][0-9]*)")
         private val PAGE_PATH =
             Regex(
                 "/($UUID_PATTERN)/chapters/($UUID_PATTERN)/($CONTENT_ID_PATTERN)/pages/([0-9]+)(?:\\?revision=([1-9][0-9]*))?",
