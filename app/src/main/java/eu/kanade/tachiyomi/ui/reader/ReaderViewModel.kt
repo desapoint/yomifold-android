@@ -436,7 +436,7 @@ class ReaderViewModel(
             val url = yomiSource.layoutChapterUrl(manga.url, entry)
             val page = when (url) {
                 restoredUrl -> restoredPage.coerceAtLeast(0)
-                progress?.url -> progress?.page ?: 0
+                progress?.url -> progress.page
                 else -> 0
             }
             ReaderChapter(
@@ -478,7 +478,9 @@ class ReaderViewModel(
         val loader = checkNotNull(loader)
         val layout = yomiSource.readLayout(manga.url, release, chapters = true)
         val match = if (openSaved) null else yomiSource.matchLayout(current.chapter.url, current.requestedPage, release)
-        val target = layout.chapters.firstOrNull { it.node == match?.node && it.pageRevision == match?.pageRevision }
+        val target = match?.let { position ->
+            layout.chapters.firstOrNull { it.node == position.node && it.pageRevision == position.pageRevision }
+        }
         if (!openSaved && (target == null || match?.pageIndex == null)) return false
         val (chapters, selected) = layoutChapters(
             manga,
@@ -936,9 +938,9 @@ class ReaderViewModel(
     /**
      * Called from the activity to load and set the previous chapter as active.
      */
-    suspend fun loadPreviousChapter() {
-        val prevChapter = state.value.viewerChapters?.prevChapter ?: return
-        loadAdjacent(prevChapter)
+    suspend fun loadPreviousChapter(): Boolean {
+        val prevChapter = state.value.viewerChapters?.prevChapter ?: return false
+        return loadAdjacent(prevChapter)
     }
 
     /**

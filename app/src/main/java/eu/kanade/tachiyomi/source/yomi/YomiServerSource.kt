@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
@@ -287,8 +289,9 @@ class YomiServerSource(
             this.initialized = initialized
         }
 
-    private suspend inline fun <reified T> fetch(url: HttpUrl): T = client.newCall(GET(url.toString())).awaitSuccess()
-        .use { json.decodeFromString<T>(it.body.string()) }
+    private suspend inline fun <reified T> fetch(url: HttpUrl): T = withContext(Dispatchers.IO) {
+        client.newCall(GET(url.toString())).awaitSuccess().use { json.decodeFromString<T>(it.body.string()) }
+    }
 
     private fun checked(value: String, pattern: Regex): String {
         if (!pattern.matches(value)) throw IOException("The server returned an invalid library identifier.")
