@@ -17,7 +17,8 @@ fun ReaderTopBar(
     chapterTitle: String?,
     navigateUp: () -> Unit,
     bookmarked: Boolean,
-    onToggleBookmarked: () -> Unit,
+    onToggleBookmarked: (() -> Unit)?,
+    onOpenYomiLayouts: (() -> Unit)?,
     onOpenInWebView: (() -> Unit)?,
     onOpenInBrowser: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -32,23 +33,33 @@ fun ReaderTopBar(
         actions = {
             AppBarActions(
                 actions = buildList {
-                    add(
-                        AppBar.Action(
-                            title = stringResource(
-                                if (bookmarked) {
-                                    MR.strings.action_remove_bookmark
+                    if (onToggleBookmarked != null) {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(
+                                    if (bookmarked) {
+                                        MR.strings.action_remove_bookmark
+                                    } else {
+                                        MR.strings.action_bookmark
+                                    },
+                                ),
+                                icon = if (bookmarked) {
+                                    MaterialSymbols.RoundedFilled.Bookmark
                                 } else {
-                                    MR.strings.action_bookmark
+                                    MaterialSymbols.Rounded.Bookmark
                                 },
+                                onClick = onToggleBookmarked,
                             ),
-                            icon = if (bookmarked) {
-                                MaterialSymbols.RoundedFilled.Bookmark
-                            } else {
-                                MaterialSymbols.Rounded.Bookmark
-                            },
-                            onClick = onToggleBookmarked,
-                        ),
-                    )
+                        )
+                    }
+                    if (onOpenYomiLayouts != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.yomi_reader_layouts),
+                                onClick = onOpenYomiLayouts,
+                            ),
+                        )
+                    }
                     onOpenInWebView?.let {
                         add(
                             AppBar.OverflowAction(

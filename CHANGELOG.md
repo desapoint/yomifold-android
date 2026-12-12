@@ -12,6 +12,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [Unreleased]
 ### Added
+- Read saved Yomi Server releases in their own order, with separate local positions for each release.
+- Read one chapter from another Yomi Server release, then continue at the next verified page in the original release.
 - Filter and sort the Yomi Server catalog from the Browse filter sheet.
 - Show author, artist, and description from the connected Yomi Server.
 - Connect to a Yomi Server library and read its chapters and volumes with progress saved on this device.

@@ -46,6 +46,9 @@ class YomiServerConnection(context: Context, private val json: Json) {
     @Serializable
     private class ServerIdentity(val id: String)
 
+    @Serializable
+    private class LayoutPreference(val releaseId: String?)
+
     private class Session(val origin: HttpUrl, val password: String, val serverId: String) {
         var sessionCookie: Cookie? = null
     }
@@ -127,6 +130,37 @@ class YomiServerConnection(context: Context, private val json: Json) {
     fun serverId(): String = session?.serverId ?: throw IOException("Connect to Yomi Server in Settings.")
 
     fun browseUrl(): String = session?.origin?.toString() ?: "about:blank"
+
+    suspend fun setPreferredLayout(serverId: String, root: String, series: String, release: String?) = withContext(
+        Dispatchers.IO,
+    ) {
+        val active = session ?: throw IOException("Connect to Yomi Server in Settings.")
+        val target = url("series/$root/$series/layout-reader", serverId)
+        var cookie = sessionCookie(active)
+        repeat(2) { attempt ->
+            val csrfUrl = active.origin.newBuilder().encodedPath("/api/csrf").build()
+            val csrfRequest = Request.Builder().url(csrfUrl)
+                .header("Cookie", "${cookie.name}=${cookie.value}").build()
+            val csrf = transport.newCall(csrfRequest).execute().use { response ->
+                val token = json.decodeFromString<Csrf>(response.checkedBody()).token
+                val csrfCookie = Cookie.parseAll(response.request.url, response.headers)
+                    .firstOrNull { it.name.startsWith("MangaOrganizer.Csrf.") && it.matches(target) }
+                    ?: throw IOException("The server did not return a Yomifold request token.")
+                token to csrfCookie
+            }
+            ensureActive()
+            if (session !== active || !cookie.matches(target)) throw IOException("The Yomi Server connection changed.")
+            val request = Request.Builder().url(target)
+                .header("Cookie", "${cookie.name}=${cookie.value}; ${csrf.second.name}=${csrf.second.value}")
+                .header("X-CSRF-Token", csrf.first)
+                .put(json.encodeToString(LayoutPreference(release)).toRequestBody("application/json".toMediaType()))
+                .build()
+            val status = transport.newCall(request).execute().use { it.code }
+            if (status in 200..299) return@withContext
+            if (status != 401 || attempt == 1) throw IOException("Could not save the preferred release (HTTP $status).")
+            cookie = sessionCookie(active, rejected = cookie)
+        }
+    }
 
     private fun sessionCookie(active: Session, rejected: Cookie? = null): Cookie = synchronized(active) {
         val existing = active.sessionCookie

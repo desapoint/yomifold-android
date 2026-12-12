@@ -9,12 +9,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEventBus
@@ -32,6 +34,7 @@ import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.presentation.reader.YomiLayoutDialog
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isLocalOrStub
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -43,6 +46,7 @@ import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.launchOrToast
 import eu.kanade.tachiyomi.util.system.startActivityOrToast
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -91,6 +95,27 @@ fun MangaScreen(
 
     val successState = state as MangaViewModel.State.Success
     val isHttpSource = remember { successState.source is HttpSource }
+    val isYomi = successState.source.id == YomiServerSource.ID
+    var showYomiLayouts by remember(mangaId) { mutableStateOf(false) }
+    var preferredYomiLayout by remember(mangaId) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    LifecycleResumeEffect(successState.manga.url, isYomi) {
+        val load = if (isYomi) {
+            scope.launch {
+                preferredYomiLayout = try {
+                    viewModel.readYomiLayouts().preferred
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } else {
+            null
+        }
+        onPauseOrDispose { load?.cancel() }
+    }
 
     LaunchedEffect(successState.manga, viewModel.source) {
         if (isHttpSource) {
@@ -153,7 +178,16 @@ fun MangaScreen(
         onTagSearch = { performGenreSearch(navigator, resultEventBus, it, viewModel.source!!) },
         onFilterButtonClicked = viewModel::showSettingsDialog,
         onRefresh = viewModel::fetchAllFromSource,
-        onContinueReading = { continueReading(context, viewModel.getNextUnreadChapter()) },
+        onContinueReading = {
+            val release = preferredYomiLayout
+            if (isYomi && release != null) {
+                context.startActivity(ReaderActivity.newYomiLayoutIntent(context, mangaId, release))
+            } else {
+                continueReading(context, viewModel.getNextUnreadChapter())
+            }
+        },
+        onOpenYomiLayouts = { showYomiLayouts = true }.takeIf { isYomi },
+        hasPreferredYomiLayout = preferredYomiLayout != null,
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
         onCoverClicked = viewModel::showCoverDialog,
         onShareClicked = { shareManga(context, viewModel.manga, viewModel.source) }.takeIf { isHttpSource },
@@ -177,6 +211,22 @@ fun MangaScreen(
     )
 
     var showScanlatorsDialog by remember { mutableStateOf(false) }
+
+    if (showYomiLayouts) {
+        YomiLayoutDialog(
+            onDismiss = { showYomiLayouts = false },
+            onLoad = viewModel::readYomiLayouts,
+            onPrefer = { release ->
+                viewModel.setPreferredYomiLayout(release)
+                preferredYomiLayout = release
+            },
+            onRead = { release, _ ->
+                showYomiLayouts = false
+                context.startActivity(ReaderActivity.newYomiLayoutIntent(context, mangaId, release))
+                true
+            },
+        )
+    }
 
     val onDismissRequest = { viewModel.dismissDialog() }
     when (val dialog = successState.dialog) {

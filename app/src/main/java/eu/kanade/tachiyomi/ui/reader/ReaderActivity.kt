@@ -77,6 +77,7 @@ import eu.kanade.presentation.reader.ReaderNavigationOverlayState
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
 import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
+import eu.kanade.presentation.reader.YomiLayoutDialog
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
 import eu.kanade.presentation.reader.components.ChapterNavigatorType
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
@@ -142,6 +143,10 @@ class ReaderActivity : BaseActivity() {
                 putExtra("chapter", chapterId)
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
+        }
+
+        fun newYomiLayoutIntent(context: Context, mangaId: Long, release: String): Intent {
+            return newIntent(context, mangaId, null).putExtra("yomi_layout", release)
         }
     }
 
@@ -655,6 +660,7 @@ class ReaderActivity : BaseActivity() {
     fun AppBars(state: ReaderViewModel.State) {
         val isHttpSource = state.source is HttpSource
         val readingMode = ReadingMode.fromPreference(viewModel.getMangaReadingMode())
+        var showYomiLayouts by remember { mutableStateOf(false) }
 
         val cropBorderPaged by readerPreferences.cropBorders.collectAsState()
         val cropBorderWebtoon by readerPreferences.cropBordersWebtoon.collectAsState()
@@ -675,7 +681,11 @@ class ReaderActivity : BaseActivity() {
             navigateUp = ::navigateUp,
             onClickTopAppBar = ::openMangaScreen,
             bookmarked = state.bookmarked,
-            onToggleBookmarked = viewModel::toggleChapterBookmark,
+            onToggleBookmarked = viewModel::toggleChapterBookmark.takeUnless { viewModel.isYomiLayout },
+            onOpenYomiLayouts = { showYomiLayouts = true }.takeIf {
+                viewModel.isYomiLayout &&
+                    state.currentChapter != null
+            },
             onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
             onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
             onShare = ::shareChapter.takeIf { isHttpSource },
@@ -729,6 +739,28 @@ class ReaderActivity : BaseActivity() {
             },
             onClickSettings = viewModel::openSettingsDialog,
         )
+        if (showYomiLayouts) {
+            YomiLayoutDialog(
+                onDismiss = { showYomiLayouts = false },
+                onLoad = viewModel::readYomiLayouts,
+                onPrefer = viewModel::setPreferredYomiLayout,
+                onRead = { release, openSaved ->
+                    val opened = viewModel.switchYomiLayout(release, openSaved)
+                    if (opened) showYomiLayouts = false
+                    opened
+                },
+                onReadChapter = if (viewModel.canSwitchYomiChapter) {
+                    { release ->
+                        val opened = viewModel.switchYomiLayout(release, openSaved = false, chapterOnly = true)
+                        if (opened) showYomiLayouts = false
+                        opened
+                    }
+                } else {
+                    null
+                },
+                currentRelease = viewModel.currentYomiRelease,
+            )
+        }
     }
 
     /**
@@ -861,8 +893,8 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            viewModel.loadNextChapter()
-            moveToPageIndex(0)
+            val page = viewModel.loadNextChapter()
+            if (!viewModel.isYomiLayout && page != null) moveToPageIndex(page)
         }
     }
 
@@ -872,8 +904,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadPreviousChapter() {
         lifecycleScope.launch {
-            viewModel.loadPreviousChapter()
-            moveToPageIndex(0)
+            if (viewModel.loadPreviousChapter() && !viewModel.isYomiLayout) moveToPageIndex(0)
         }
     }
 
