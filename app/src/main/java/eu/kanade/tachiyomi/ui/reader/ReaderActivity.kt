@@ -749,6 +749,16 @@ class ReaderActivity : BaseActivity() {
                     if (opened) showYomiLayouts = false
                     opened
                 },
+                onReadChapter = if (viewModel.canSwitchYomiChapter) {
+                    { release ->
+                        val opened = viewModel.switchYomiLayout(release, openSaved = false, chapterOnly = true)
+                        if (opened) showYomiLayouts = false
+                        opened
+                    }
+                } else {
+                    null
+                },
+                currentRelease = viewModel.currentYomiRelease,
             )
         }
     }
@@ -883,8 +893,7 @@ class ReaderActivity : BaseActivity() {
      */
     private fun loadNextChapter() {
         lifecycleScope.launch {
-            viewModel.loadNextChapter()
-            moveToPageIndex(0)
+            viewModel.loadNextChapter()?.let(::moveToPageIndex)
         }
     }
 

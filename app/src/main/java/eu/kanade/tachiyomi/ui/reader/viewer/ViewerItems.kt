@@ -37,7 +37,9 @@ fun viewerItems(
         items.add(ChapterTransition.Next(chapters.currChapter, chapters.nextChapter))
     }
 
-    chapters.nextChapter?.pages?.let(items::addAll)
+    chapters.nextChapter?.pages?.let { pages ->
+        items.addAll(if (chapters.nextPage == 0) pages else pages.drop(chapters.nextPage))
+    }
 
     return items
 }

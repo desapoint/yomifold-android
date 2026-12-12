@@ -35,6 +35,8 @@ fun YomiLayoutDialog(
     onLoad: suspend () -> YomiReaderLayout,
     onPrefer: suspend (String?) -> Unit,
     onRead: suspend (String, Boolean) -> Boolean,
+    onReadChapter: (suspend (String) -> Boolean)? = null,
+    currentRelease: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var layout by remember { mutableStateOf<YomiReaderLayout?>(null) }
@@ -88,9 +90,34 @@ fun YomiLayoutDialog(
                                 ) {
                                     selected = release.id
                                     openSaved = false
+                                    error = null
                                 },
                             )
                         }
+                    }
+                }
+                if (onReadChapter != null) {
+                    TextButton(
+                        enabled = selected != null && selected != currentRelease && !saving,
+                        onClick = {
+                            val release = checkNotNull(selected)
+                            saving = true
+                            error = null
+                            openSaved = false
+                            scope.launch {
+                                try {
+                                    if (!onReadChapter(release)) error = MR.strings.yomi_reader_layout_no_chapter_return
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    error = MR.strings.yomi_reader_layout_open_error
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(MR.strings.yomi_reader_layout_chapter_only))
                     }
                 }
                 if (selected != null) {

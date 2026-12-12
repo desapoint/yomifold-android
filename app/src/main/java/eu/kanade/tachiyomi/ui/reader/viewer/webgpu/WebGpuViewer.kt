@@ -395,7 +395,8 @@ open class WebGpuViewer(
                 } ?: candidates.find { it is ViewerTransitionPage && it.prevChapter?.chapter?.id == chapterId }
                     ?: page.nextChapter?.chapter?.id?.let { nextChapterId ->
                         candidates.find {
-                            it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId && it.page.index == 0
+                            it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId &&
+                                it.page.index == entryPage(page.nextChapter)
                         }
                     }
             }
@@ -403,7 +404,8 @@ open class WebGpuViewer(
             is ViewerTransitionPage -> {
                 val nextChapterId = page.nextChapter?.chapter?.id
                 candidates.find {
-                    it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId && it.page.index == 0
+                    it is ViewerReaderPage && it.page.chapter.chapter.id == nextChapterId &&
+                        it.page.index == entryPage(page.nextChapter)
                 }
             }
 
@@ -553,8 +555,11 @@ open class WebGpuViewer(
             get() = prevChapter?.pages?.lastOrNull()?.let { getPage(it, currentPage) }
 
         override val next: ViewerPage?
-            get() = nextChapter?.pages?.firstOrNull()?.let { getPage(it, currentPage) }
+            get() = nextChapter?.let { it.pages?.getOrNull(entryPage(it)) }?.let { getPage(it, currentPage) }
     }
+
+    private fun entryPage(chapter: ReaderChapter?): Int =
+        viewerChapters?.takeIf { it.nextChapter === chapter }?.nextPage ?: 0
 
     inner class ViewerReaderPage(val page: ReaderPage) : ViewerPage() {
         /** Cached spread ImagePage when this page is the anchor of a dual-page spread */
@@ -649,7 +654,7 @@ open class WebGpuViewer(
                     if (general.alwaysShowChapterTransition) {
                         getPage(page.chapter, nextChapter, currentPage)
                     } else {
-                        nextChapter.pages?.firstOrNull()?.let { getPage(it, currentPage) }
+                        nextChapter.pages?.getOrNull(entryPage(nextChapter))?.let { getPage(it, currentPage) }
                     }
                 }
             }
@@ -1855,7 +1860,12 @@ open class WebGpuViewer(
         this.viewerChapters = chapters
 
         // Only when nothing shows yet - re-setting chapters must not move the page.
-        val page = currentPage ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+        val previous = currentPage?.takeIf { current ->
+            val chapter = progressPage(current)?.page?.chapter
+            !activity.viewModel.isYomiLayout || chapter === chapters.currChapter || chapter === chapters.prevChapter ||
+                chapter === chapters.nextChapter
+        }
+        val page = previous ?: getPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
         val anchor = getSpreadAnchor(page)
         currentPage = anchor
         progressPage(anchor)?.let { activity.onPageSelected(it.page) }

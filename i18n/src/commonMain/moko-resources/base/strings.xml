@@ -22,6 +22,8 @@
     <string name="yomi_reader_layout_open_error">Could not open the selected release.</string>
     <string name="yomi_reader_layout_no_match">No verified match for this page. Open the saved position or start of the selected release?</string>
     <string name="yomi_reader_layout_saved_position">Open saved position</string>
+    <string name="yomi_reader_layout_chapter_only">Read this chapter only</string>
+    <string name="yomi_reader_layout_no_chapter_return">Could not verify where to return to the current release.</string>
 
     <!-- Generic strings -->
     <string name="on">On</string>

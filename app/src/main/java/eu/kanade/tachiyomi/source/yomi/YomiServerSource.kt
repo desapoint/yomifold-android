@@ -158,12 +158,7 @@ class YomiServerSource(
     override suspend fun getPageList(chapter: SChapter): List<Page> {
         NATIVE_CHAPTER_PATH.matchEntire(chapter.url)?.let { match ->
             val (server, path, revision) = match.destructured
-            val manifest = fetch<Manifest>(connection.url(path, server))
-            if (manifest.pageRevision != revision.toLongOrNull()) {
-                throw IOException("This release changed. Reopen its layout to load the current pages.")
-            }
-            if (manifest.pageCount <= 0) throw IOException("The server returned an empty reading section.")
-            return List(manifest.pageCount) { index ->
+            return List(layoutPageCount(server, path, revision)) { index ->
                 Page(index, imageUrl = "/$server/$path/pages/$index?revision=$revision")
             }
         }
@@ -176,6 +171,21 @@ class YomiServerSource(
         return List(manifest.pageCount) { index ->
             Page(index, imageUrl = "/$server/$path/pages/$index$revision")
         }
+    }
+
+    suspend fun layoutPageCount(chapterUrl: String): Int {
+        val match = NATIVE_CHAPTER_PATH.matchEntire(chapterUrl) ?: throw IOException("Invalid Yomi Server section.")
+        val (server, path, revision) = match.destructured
+        return layoutPageCount(server, path, revision)
+    }
+
+    private suspend fun layoutPageCount(server: String, path: String, revision: String): Int {
+        val manifest = fetch<Manifest>(connection.url(path, server))
+        if (manifest.pageRevision != revision.toLongOrNull()) {
+            throw IOException("This release changed. Reopen its layout to load the current pages.")
+        }
+        if (manifest.pageCount <= 0) throw IOException("The server returned an empty reading section.")
+        return manifest.pageCount
     }
 
     override fun imageRequest(page: Page): Request {
@@ -234,6 +244,14 @@ class YomiServerSource(
     fun layoutChapterUrl(mangaUrl: String, chapter: YomiLayoutChapter): String = chapter.readerUrl(
         seriesIdentity(mangaUrl).first,
     )
+
+    fun layoutChapterUrl(mangaUrl: String, release: String, node: String, revision: Long): String {
+        val (server, root, series) = seriesIdentity(mangaUrl)
+        return "/$server/layouts/$root/$series/${checked(
+            release,
+            CONTENT_ID,
+        )}/${checked(node, CONTENT_ID)}?revision=$revision"
+    }
 
     fun layoutRelease(chapterUrl: String): String? = NATIVE_CHAPTER_PATH.matchEntire(chapterUrl)
         ?.groupValues?.get(2)?.substringBeforeLast('/')?.substringAfterLast('/')

@@ -155,6 +155,12 @@ class ReaderViewModel(
     private var layoutRelease = savedState.get<String>("yomi_layout")
     val isYomiLayout get() = layoutRelease != null
     private val layoutProgress = YomiLayoutProgress(context)
+    private var temporaryYomiChapter: TemporaryYomiChapter? = null
+    private var temporaryChapterId = Long.MIN_VALUE
+    val canSwitchYomiChapter get() = isYomiLayout && temporaryYomiChapter == null
+    val currentYomiRelease get() = getCurrentChapter()?.chapter?.url?.let(yomiSource::layoutRelease)
+
+    private data class TemporaryYomiChapter(val chapter: ReaderChapter, val next: ReaderChapter?, val nextPage: Int)
 
     val hasValidArgs = mangaId != -1L && (initialChapterId != -1L || isYomiLayout)
 
@@ -314,19 +320,22 @@ class ReaderViewModel(
             .distinctUntilChanged()
             .filterNotNull()
             .onEach { currentChapter ->
-                val sameSection =
-                    !isYomiLayout || savedState.get<String>("yomi_layout_section") == currentChapter.chapter.url
-                if (chapterPageIndex >= 0 && sameSection) {
+                if (isYomiLayout) {
+                    // A recreated reader resumes the original release if the temporary chapter was still open.
+                    if (currentChapter !== temporaryYomiChapter?.chapter) {
+                        chapterId = currentChapter.chapter.id
+                        savedState["yomi_layout_section"] = currentChapter.chapter.url
+                        chapterPageIndex = currentChapter.requestedPage
+                    }
+                    return@onEach
+                }
+                if (chapterPageIndex >= 0) {
                     // Restore from SavedState
                     currentChapter.requestedPage = chapterPageIndex
                 } else if (!currentChapter.chapter.read) {
                     currentChapter.requestedPage = currentChapter.chapter.lastPageRead
                 }
                 chapterId = currentChapter.chapter.id
-                if (isYomiLayout) {
-                    savedState["yomi_layout_section"] = currentChapter.chapter.url
-                    chapterPageIndex = currentChapter.requestedPage
-                }
             }
             .launchIn(viewModelScope)
 
@@ -460,8 +469,10 @@ class ReaderViewModel(
         release,
     )
 
-    suspend fun switchYomiLayout(release: String, openSaved: Boolean): Boolean {
-        if (!isYomiLayout || release == layoutRelease) return true
+    suspend fun switchYomiLayout(release: String, openSaved: Boolean, chapterOnly: Boolean = false): Boolean {
+        val sessionRelease = layoutRelease ?: return false
+        if (chapterOnly && (temporaryYomiChapter != null || release == sessionRelease)) return false
+        if (temporaryYomiChapter == null && release == sessionRelease) return true
         val manga = checkNotNull(manga)
         val current = checkNotNull(getCurrentChapter())
         val loader = checkNotNull(loader)
@@ -469,13 +480,32 @@ class ReaderViewModel(
         val match = if (openSaved) null else yomiSource.matchLayout(current.chapter.url, current.requestedPage, release)
         val target = layout.chapters.firstOrNull { it.node == match?.node && it.pageRevision == match?.pageRevision }
         if (!openSaved && (target == null || match?.pageIndex == null)) return false
-        val (chapters, entry) = layoutChapters(
+        val (chapters, selected) = layoutChapters(
             manga,
             layout,
             release,
             restoredUrl = target?.let { yomiSource.layoutChapterUrl(manga.url, it) },
             restoredPage = match?.pageIndex ?: 0,
         )
+
+        val entry = if (chapterOnly) ReaderChapter(selected.chapter.copy(id = temporaryChapterId++)) else selected
+        val temporary = if (chapterOnly) {
+            val lastPage = yomiSource.layoutPageCount(entry.chapter.url) - 1
+            val exit = yomiSource.matchLayout(entry.chapter.url, lastPage, sessionRelease) ?: return false
+            val exitPage = exit.pageIndex ?: return false
+            val returnUrl = yomiSource.layoutChapterUrl(manga.url, sessionRelease, exit.node, exit.pageRevision)
+            val index = chapterList.indexOfFirst { it.chapter.url == returnUrl }
+            if (index < 0) return false
+            val returnPages = yomiSource.layoutPageCount(returnUrl)
+            if (exitPage !in 0 until returnPages) return false
+            if (exitPage + 1 < returnPages) {
+                TemporaryYomiChapter(entry, chapterList[index], exitPage + 1)
+            } else {
+                TemporaryYomiChapter(entry, chapterList.getOrNull(index + 1), 0)
+            }
+        } else {
+            null
+        }
 
         try {
             loader.loadChapter(entry)
@@ -485,11 +515,12 @@ class ReaderViewModel(
         }
         saveChapterProgress()
         nextChapterPreloadJob?.cancel()
-        layoutRelease = release
-        savedState["yomi_layout"] = release
-        savedState["yomi_layout_section"] = entry.chapter.url
-        chapterPageIndex = entry.chapter.lastPageRead
-        chapterList = chapters
+        temporaryYomiChapter = temporary
+        if (temporary == null) {
+            layoutRelease = release
+            savedState["yomi_layout"] = release
+            chapterList = chapters
+        }
         loadChapter(loader, entry)
         return true
     }
@@ -502,19 +533,23 @@ class ReaderViewModel(
     private suspend fun loadChapter(
         loader: ChapterLoader,
         chapter: ReaderChapter,
+        startPage: Int? = null,
     ): ViewerChapters {
         loader.loadChapter(chapter)
+        if (startPage != null) chapter.requestedPage = startPage
 
+        val temporary = temporaryYomiChapter?.takeIf { it.chapter === chapter }
         val chapterPos = chapterList.indexOf(chapter)
-        val newChapters = ViewerChapters(
-            chapter,
-            chapterList.getOrNull(chapterPos - 1),
-            chapterList.getOrNull(chapterPos + 1),
-        )
+        val newChapters = if (temporary != null) {
+            ViewerChapters(chapter, null, temporary.next, temporary.nextPage)
+        } else {
+            ViewerChapters(chapter, chapterList.getOrNull(chapterPos - 1), chapterList.getOrNull(chapterPos + 1))
+        }
         preloadNextChapterAfter(newChapters)
 
         withContext(Dispatchers.Main) {
             val toDownload = cancelQueuedDownloads(newChapters.currChapter)
+            if (temporary == null) temporaryYomiChapter = null
             mutableState.update {
                 // Add new references first to avoid unnecessary recycling
                 newChapters.ref()
@@ -557,21 +592,23 @@ class ReaderViewModel(
     /**
      * Called when the user is going to load the prev/next chapter through the toolbar buttons.
      */
-    private suspend fun loadAdjacent(chapter: ReaderChapter) {
-        val loader = loader ?: return
+    private suspend fun loadAdjacent(chapter: ReaderChapter, startPage: Int = 0): Boolean {
+        val loader = loader ?: return false
 
         logcat { "Loading adjacent ${chapter.chapter.url}" }
 
         mutableState.update { it.copy(isLoadingAdjacentChapter = true) }
-        try {
+        return try {
             withContext(Dispatchers.IO) {
-                loadChapter(loader, chapter)
+                loadChapter(loader, chapter, startPage)
             }
+            true
         } catch (e: Throwable) {
             if (e is CancellationException) {
                 throw e
             }
             logcat(LogPriority.ERROR, e)
+            false
         } finally {
             mutableState.update { it.copy(isLoadingAdjacentChapter = false) }
         }
@@ -772,7 +809,7 @@ class ReaderViewModel(
             it.copy(currentPage = pageIndex + 1)
         }
         readerChapter.requestedPage = pageIndex
-        chapterPageIndex = pageIndex
+        if (readerChapter !== temporaryYomiChapter?.chapter) chapterPageIndex = pageIndex
 
         if (incognitoMode || page.status is Page.State.Error) return
 
@@ -890,9 +927,10 @@ class ReaderViewModel(
     /**
      * Called from the activity to load and set the next chapter as active.
      */
-    suspend fun loadNextChapter() {
-        val nextChapter = state.value.viewerChapters?.nextChapter ?: return
-        loadAdjacent(nextChapter)
+    suspend fun loadNextChapter(): Int? {
+        val chapters = state.value.viewerChapters ?: return null
+        val nextChapter = chapters.nextChapter ?: return null
+        return chapters.nextPage.takeIf { loadAdjacent(nextChapter, it) }
     }
 
     /**
