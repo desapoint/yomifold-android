@@ -95,6 +95,10 @@ object ChapterRecognition {
         override fun toString(): String = formatter.format(value) + (letter?.toString() ?: "")
     }
 
+    /** The volume explicitly present in the chapter name; missing volumes remain unknown. */
+    fun parseVolumeNumber(chapterName: String): Double? =
+        volume.find(chapterName.lowercase())?.groupValues?.get(1)?.toDoubleOrNull()
+
     /**
      * Recognizes the chapter number of a single chapter, keeping [chapterNumber] when the source gave one.
      */

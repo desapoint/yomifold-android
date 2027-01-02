@@ -2,6 +2,7 @@ package tachiyomi.domain.chapter.model
 
 import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.EMPTY
+import tachiyomi.domain.chapter.service.ChapterRecognition
 import kotlin.time.Instant
 
 data class Chapter(
@@ -21,6 +22,14 @@ data class Chapter(
 ) {
     val isRecognizedNumber: Boolean
         get() = chapterNumber >= 0f
+
+    val volumeNumber: Double?
+        get() = ChapterRecognition.parseVolumeNumber(name)
+
+    fun isDuplicateOf(other: Chapter): Boolean {
+        return isRecognizedNumber && other.isRecognizedNumber &&
+            chapterNumber == other.chapterNumber && volumeNumber == other.volumeNumber
+    }
 
     fun copyFrom(other: Chapter): Chapter {
         return copy(
