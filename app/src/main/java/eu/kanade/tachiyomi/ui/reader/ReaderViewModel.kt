@@ -797,8 +797,7 @@ class ReaderViewModel(
             getUnfilteredChapterList()
                 .filter {
                     it.id != chapterToDelete.chapter.id &&
-                        it.isRecognizedNumber &&
-                        it.chapterNumber == chapterToDelete.chapter.chapterNumber
+                        it.isDuplicateOf(chapterToDelete.chapter)
                 }
                 // The list is loaded once, before these were marked read along with chapterToDelete
                 .map { it.copy(read = true) }
@@ -894,11 +893,7 @@ class ReaderViewModel(
 
         val duplicateUnreadChapters = getUnfilteredChapterList()
             .mapNotNull { chapter ->
-                if (
-                    !chapter.read &&
-                    chapter.isRecognizedNumber &&
-                    chapter.chapterNumber == readerChapter.chapter.chapterNumber
-                ) {
+                if (!chapter.read && chapter.isDuplicateOf(readerChapter.chapter)) {
                     ChapterUpdate(chapter.id) { read = true }
                 } else {
                     null

@@ -1,3 +1,5 @@
+// Adapted from https://github.com/mihonapp/mihon/commit/fc424fbc2f5d65729de80b0bcef615d5adceb90e
+// Copyright Mihon contributors, Apache-2.0
 package eu.kanade.domain.chapter.interactor
 
 import dev.zacsweers.metro.Inject
@@ -25,7 +27,6 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.source.local.isLocal
 import java.lang.Long.max
-import java.util.TreeSet
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
@@ -170,24 +171,12 @@ class SyncChaptersWithSource(
 
         val changedOrDuplicateReadUrls = mutableSetOf<String>()
 
-        val deletedChapterNumbers = TreeSet<Double>()
-        val deletedReadChapterNumbers = TreeSet<Double>()
-        val deletedBookmarkedChapterNumbers = TreeSet<Double>()
-
-        val readChapterNumbers = dbChapters
-            .asSequence()
-            .filter { it.read && it.isRecognizedNumber }
-            .map { it.chapterNumber }
-            .toSet()
-
-        removedChapters.forEach { chapter ->
-            if (chapter.read) deletedReadChapterNumbers.add(chapter.chapterNumber)
-            if (chapter.bookmark) deletedBookmarkedChapterNumbers.add(chapter.chapterNumber)
-            deletedChapterNumbers.add(chapter.chapterNumber)
+        val readChaptersByNumber = dbChapters.filter { it.read && it.isRecognizedNumber }.groupBy { it.chapterNumber }
+        val removedChaptersByNumber = removedChapters.groupBy { it.chapterNumber }
+        fun Chapter.removedDuplicates(): List<Chapter> {
+            if (!isRecognizedNumber) return emptyList()
+            return removedChaptersByNumber[chapterNumber].orEmpty().filter { it.isDuplicateOf(this) }
         }
-
-        val deletedChapterNumberDateFetchMap = removedChapters.sortedByDescending { it.dateFetch }
-            .associate { it.chapterNumber to it.dateFetch }
 
         val markDuplicateAsRead = libraryPreferences.markDuplicateReadChapterAsRead.get()
             .contains(LibraryPreferences.MARK_DUPLICATE_CHAPTER_READ_NEW)
@@ -198,22 +187,22 @@ class SyncChaptersWithSource(
         val toAdd = newChapters.map { toAddItem ->
             var chapter = toAddItem.copy(dateFetch = nowInstant + (itemCount--).milliseconds)
 
-            if (chapter.chapterNumber in readChapterNumbers && markDuplicateAsRead) {
+            val hasReadDuplicate = readChaptersByNumber[chapter.chapterNumber]
+                .orEmpty()
+                .any { it.isDuplicateOf(chapter) }
+            if (markDuplicateAsRead && hasReadDuplicate) {
                 changedOrDuplicateReadUrls.add(chapter.url)
                 chapter = chapter.copy(read = true)
             }
 
-            if (!chapter.isRecognizedNumber || chapter.chapterNumber !in deletedChapterNumbers) return@map chapter
+            val removedDuplicates = chapter.removedDuplicates()
+            if (removedDuplicates.isEmpty()) return@map chapter
 
             chapter = chapter.copy(
-                read = chapter.chapterNumber in deletedReadChapterNumbers,
-                bookmark = chapter.chapterNumber in deletedBookmarkedChapterNumbers,
+                read = chapter.read || removedDuplicates.any { it.read },
+                bookmark = removedDuplicates.any { it.bookmark },
+                dateFetch = removedDuplicates.minOf { it.dateFetch },
             )
-
-            // Try to to use the fetch date of the original entry to not pollute 'Updates' tab
-            deletedChapterNumberDateFetchMap[chapter.chapterNumber]?.let {
-                chapter = chapter.copy(dateFetch = it)
-            }
 
             changedOrDuplicateReadUrls.add(chapter.url)
 
@@ -232,7 +221,7 @@ class SyncChaptersWithSource(
         val foundRelease = dbChapters.isNotEmpty() &&
             toAdd.any { chapter ->
                 chapter.scanlator !in excludedScanlators &&
-                    !(chapter.isRecognizedNumber && chapter.chapterNumber in deletedChapterNumbers)
+                    chapter.removedDuplicates().isEmpty()
             }
 
         // Set this manga as updated since chapters were changed

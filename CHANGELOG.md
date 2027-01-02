@@ -57,6 +57,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Remove "Custom hardware bitmap threshold" and "Custom display profile" advanced settings ([@wwww-wwww](https://github.com/wwww-wwww)) ([#3786](https://github.com/mihonapp/mihon/pull/3786))
 
 ### Fixed
+- Keep chapters in different volumes and unnumbered chapters separate when checking for duplicates ([@AntsyLich](https://github.com/AntsyLich)).
 - Use the date stored inside EPUB files when it is a date-only or UTC timestamp ([@AntsyLich](https://github.com/AntsyLich)).
 - Fix the app lock delay when the device clock changes ([@AntsyLich](https://github.com/AntsyLich)).
 - Fix sites opened in WebView seeing a phone when a source, or the default user agent setting, asks for a computer or a tablet ([@Starmania](https://github.com/Starmania)) ([#4482](https://github.com/mihonapp/mihon/pull/4482))

@@ -1,3 +1,5 @@
+// Adapted from https://github.com/mihonapp/mihon/commit/fc424fbc2f5d65729de80b0bcef615d5adceb90e
+// Copyright Mihon contributors, Apache-2.0
 package mihon.domain.chapter.interactor
 
 import dev.zacsweers.metro.Inject
@@ -39,13 +41,13 @@ class FilterChaptersForDownload(
 
         if (!downloadPreferences.downloadNewUnreadChaptersOnly.get()) return newChapters
 
-        val readChapterNumbers = getChaptersByMangaId.await(manga.id)
-            .asSequence()
+        val readChaptersByNumber = getChaptersByMangaId.await(manga.id)
             .filter { it.read && it.isRecognizedNumber }
-            .map { it.chapterNumber }
-            .toSet()
+            .groupBy { it.chapterNumber }
 
-        return newChapters.filterNot { it.chapterNumber in readChapterNumbers }
+        return newChapters.filterNot { chapter ->
+            readChaptersByNumber[chapter.chapterNumber].orEmpty().any { it.isDuplicateOf(chapter) }
+        }
     }
 
     /**
